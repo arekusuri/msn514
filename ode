@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# Wrapper script for show_ode.py
+# Usage: ./ode DX_EXPR DY_EXPR [OPTIONS]
+# Example: ./ode y -x --3d
+#   This runs: .venv/bin/python show_ode.py --dx=y --dy=-x --3d
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PYTHON="$SCRIPT_DIR/.venv/bin/python"
+SHOW_ODE="$SCRIPT_DIR/show_ode.py"
+
+# Check if at least 2 arguments provided
+if [ $# -lt 2 ]; then
+    echo "Usage: $0 DX_EXPR DY_EXPR [OPTIONS]"
+    echo "Example: $0 y -x --3d"
+    echo "  Runs: $PYTHON $SHOW_ODE --dx=y --dy=-x --3d"
+    exit 1
+fi
+
+# Get dx and dy expressions
+DX_EXPR="$1"
+DY_EXPR="$2"
+shift 2
+
+# Run the Python script with the expressions and any additional flags
+"$PYTHON" "$SHOW_ODE" --dx="$DX_EXPR" --dy="$DY_EXPR" "$@"

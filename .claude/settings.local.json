@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python:*)",
+      "Bash(python3:*)",
+      "Bash(.venv/bin/python:*)",
+      "Bash(.venv/bin/pip:*)",
+      "Bash(.venv/bin/pip install:*)",
+      "Bash(pip3 install:*)",
+      "Bash(source .venv/bin/activate)",
+      "Bash(pip install:*)",
+      "Bash(mv:*)",
+      "Bash(chmod:*)",
+      "Bash(./ode y:*)",
+      "Bash(./ode x y --3d)",
+      "Bash(./ode -y 1/2x)"
+    ]
+  }
+}
