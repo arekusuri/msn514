@@ -597,7 +597,9 @@ function App() {
   const [rotationAngle, setRotationAngle] = useState(0);
   const [isRotatingPlot, setIsRotatingPlot] = useState(false);
   const [plotRotationAngle, setPlotRotationAngle] = useState(0);
-  const [userCameraOffset, setUserCameraOffset] = useState({ z: 0 });
+  const [userCamera, setUserCamera] = useState(null);
+  const [isUserDragging, setIsUserDragging] = useState(false);
+  const [angleOffset, setAngleOffset] = useState(0);
 
   // Fetch examples on mount
   useEffect(() => {
@@ -631,17 +633,30 @@ function App() {
 
   // Update camera position when rotation angle changes
   useEffect(() => {
-    if (!plotConfig || displayMode !== '3d' || !isRotating) return;
+    if (!plotConfig || displayMode !== '3d' || !isRotating || isUserDragging) return;
 
     const radius = 2.5;
-    const angleRad = (rotationAngle * Math.PI) / 180;
+    // Apply the user's angle offset to the automatic rotation
+    const angleRad = ((rotationAngle + angleOffset) * Math.PI) / 180;
 
-    // Calculate the automatic rotation on the xy-plane, plus user's z offset
-    const autoRotatedEye = {
-      x: radius * Math.cos(angleRad),
-      y: radius * Math.sin(angleRad),
-      z: 1.3 + userCameraOffset.z  // Base z + user's manual adjustment
-    };
+    // If user has manually adjusted camera, preserve radius and z
+    let targetEye;
+    if (userCamera) {
+      // Rotate around the user's custom viewpoint
+      const currentRadius = Math.sqrt(userCamera.x * userCamera.x + userCamera.y * userCamera.y);
+      targetEye = {
+        x: currentRadius * Math.cos(angleRad),
+        y: currentRadius * Math.sin(angleRad),
+        z: userCamera.z  // Preserve user's z
+      };
+    } else {
+      // Default rotation
+      targetEye = {
+        x: radius * Math.cos(angleRad),
+        y: radius * Math.sin(angleRad),
+        z: 1.3
+      };
+    }
 
     setPlotConfig(prev => ({
       ...prev,
@@ -651,16 +666,16 @@ function App() {
           ...prev.layout.scene,
           camera: {
             ...(prev.layout.scene?.camera || {}),
-            eye: autoRotatedEye
+            eye: targetEye
           }
         }
       }
     }));
-  }, [rotationAngle, displayMode, isRotating, userCameraOffset]);
+  }, [rotationAngle, displayMode, isRotating, isUserDragging, userCamera, angleOffset]);
 
   // Apply rotation transformation to plot data
   useEffect(() => {
-    if (!plotConfig || displayMode !== '3d' || !isRotatingPlot) return;
+    if (!plotConfig || displayMode !== '3d' || !isRotatingPlot || isUserDragging) return;
     if (!plotConfig.data) return;
 
     const angleRad = (plotRotationAngle * Math.PI) / 180;
@@ -701,7 +716,7 @@ function App() {
         data: rotatedData
       };
     });
-  }, [plotRotationAngle, displayMode, isRotatingPlot]);
+  }, [plotRotationAngle, displayMode, isRotatingPlot, isUserDragging]);
 
   const fetchPlot = useCallback(async (overrides = {}) => {
     const mode = overrides.displayMode ?? displayMode;
@@ -794,7 +809,9 @@ function App() {
     setIsRotatingPlot(false);
     setRotationAngle(0);
     setPlotRotationAngle(0);
-    setUserCameraOffset({ z: 0 });
+    setUserCamera(null);
+    setIsUserDragging(false);
+    setAngleOffset(0);
     fetchPlot({ displayMode: mode });
   };
 
@@ -802,16 +819,44 @@ function App() {
   const handleRelayout = useCallback((event) => {
     if (displayMode !== '3d') return;
 
-    // Capture user's manual camera changes during automatic rotation
+    // Detect when user is dragging
     if (event['scene.camera']) {
       const newCamera = event['scene.camera'];
-      if (newCamera.eye && isRotating) {
-        // User adjusted the camera manually - store z offset
-        // (x, y controlled by automatic rotation)
-        setUserCameraOffset({ z: newCamera.eye.z - 1.3 });
+
+      if (newCamera.eye && isUserDragging) {
+        // Calculate the angle the user moved to
+        const userAngle = Math.atan2(newCamera.eye.y, newCamera.eye.x) * 180 / Math.PI;
+        const currentAutoAngle = rotationAngle % 360;
+
+        // Calculate the offset between automatic rotation and user's position
+        let offset = userAngle - currentAutoAngle;
+
+        // Normalize to [-180, 180]
+        if (offset > 180) offset -= 360;
+        if (offset < -180) offset += 360;
+
+        setAngleOffset(offset);
+        setUserCamera(newCamera.eye);
       }
     }
-  }, [displayMode, isRotating]);
+  }, [displayMode, isUserDragging, rotationAngle]);
+
+  // Handle mouse down on plot - pause rotation
+  const handlePlotMouseDown = useCallback(() => {
+    if (displayMode === '3d' && (isRotating || isRotatingPlot)) {
+      setIsUserDragging(true);
+    }
+  }, [displayMode, isRotating, isRotatingPlot]);
+
+  // Handle mouse up on plot - resume rotation
+  const handlePlotMouseUp = useCallback(() => {
+    if (displayMode === '3d') {
+      // Resume rotation after a short delay
+      setTimeout(() => {
+        setIsUserDragging(false);
+      }, 100);
+    }
+  }, [displayMode]);
 
   // Handle click on 2D plot to add trajectory
   const handlePlotClick = async (event) => {
@@ -1045,7 +1090,10 @@ function App() {
                   <button
                     type="button"
                     className={`view-btn ${isRotating ? 'active-rotate' : ''}`}
-                    onClick={() => setIsRotating(!isRotating)}
+                    onClick={() => {
+                      if (isRotatingPlot) setIsRotatingPlot(false); // Stop plot rotation
+                      setIsRotating(!isRotating);
+                    }}
                   >
                     <span className="view-icon">{isRotating ? '⏸' : '↻'}</span>
                     {isRotating ? 'Stop Camera' : 'Rotate Camera'}
@@ -1053,7 +1101,10 @@ function App() {
                   <button
                     type="button"
                     className={`view-btn ${isRotatingPlot ? 'active-rotate' : ''}`}
-                    onClick={() => setIsRotatingPlot(!isRotatingPlot)}
+                    onClick={() => {
+                      if (isRotating) setIsRotating(false); // Stop camera rotation
+                      setIsRotatingPlot(!isRotatingPlot);
+                    }}
                   >
                     <span className="view-icon">{isRotatingPlot ? '⏸' : '⟳'}</span>
                     {isRotatingPlot ? 'Stop Plot' : 'Rotate Plot'}
@@ -1162,7 +1213,11 @@ function App() {
           )}
 
           {plotConfig && (
-            <div className="plot-container">
+            <div
+              className="plot-container"
+              onMouseDown={handlePlotMouseDown}
+              onMouseUp={handlePlotMouseUp}
+            >
               <Plot
                 data={plotConfig.data}
                 layout={{
