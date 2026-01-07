@@ -139,20 +139,58 @@ def solve_trajectories(dx_expr: str, dy_expr: str, initial_conditions: list, t_s
 
 def compute_single_trajectory(dx_expr: str, dy_expr: str, x0: float, y0: float) -> dict | None:
     """
-    Compute a single trajectory from a given starting point.
+    Compute a full trajectory curve passing through the given point.
+    Integrates both forward and backward in time to get the complete orbit.
     Returns trajectory data or None if invalid.
     """
-    trajectories = solve_trajectories(dx_expr, dy_expr, [[x0, y0]], (0, 10), max_bound=50)
-    
-    if not trajectories:
+    # Compute forward trajectory (t: 0 to 10)
+    forward_traj = solve_trajectories(dx_expr, dy_expr, [[x0, y0]], (0, 10), max_bound=50)
+
+    # Compute backward trajectory (t: 0 to -10)
+    backward_traj = solve_trajectories(dx_expr, dy_expr, [[x0, y0]], (0, -10), max_bound=50)
+
+    if not forward_traj and not backward_traj:
         return None
-    
-    traj = trajectories[0]
+
+    # Combine backward + forward trajectories
+    t_combined = []
+    x_combined = []
+    y_combined = []
+
+    # Add backward trajectory (reversed, excluding the starting point to avoid duplication)
+    if backward_traj:
+        bt = backward_traj[0]
+        # Reverse and exclude the first point (t=0)
+        t_combined = bt['t'][:0:-1]  # Reverse, skip first
+        x_combined = bt['x'][:0:-1]
+        y_combined = bt['y'][:0:-1]
+
+    # Add forward trajectory (including starting point)
+    if forward_traj:
+        ft = forward_traj[0]
+        t_combined.extend(ft['t'])
+        x_combined.extend(ft['x'])
+        y_combined.extend(ft['y'])
+
+    # If we only have one direction, use that
+    if not t_combined:
+        if forward_traj:
+            traj = forward_traj[0]
+        else:
+            traj = backward_traj[0]
+    else:
+        traj = {
+            't': t_combined,
+            'x': x_combined,
+            'y': y_combined,
+            'ic': [x0, y0]
+        }
+
     # Generate a random but consistent color based on starting point
     hue = (abs(hash(f"{x0:.4f},{y0:.4f}")) % 1000) / 1000
     rgb = colorsys.hsv_to_rgb(hue, 0.75, 0.85)
     traj['color'] = f'rgb({int(rgb[0]*255)}, {int(rgb[1]*255)}, {int(rgb[2]*255)})'
-    
+
     return traj
 
 
@@ -228,6 +266,12 @@ EXAMPLE_SYSTEMS = [
         'description': 'Predator-prey dynamics'
     },
     {
+        'name': 'Lotka-Volterra (Classic)',
+        'dx': 'x - x*y',
+        'dy': '-y + x*y',
+        'description': 'Classic predator-prey model'
+    },
+    {
         'name': 'Saddle Point',
         'dx': 'x',
         'dy': '-y',
@@ -244,6 +288,12 @@ EXAMPLE_SYSTEMS = [
         'dx': 'y',
         'dy': '(1-x**2)*y - x',
         'description': 'Self-sustained oscillations'
+    },
+    {
+        'name': 'Nonlinear Pendulum',
+        'dx': 'y',
+        'dy': '-sin(x)',
+        'description': 'Pendulum with nonlinear restoring force'
     }
 ]
 

@@ -272,6 +272,20 @@
   background: var(--bg-card);
 }
 
+.example-item.selected {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.example-item.selected .example-name {
+  color: var(--bg-primary);
+}
+
+.example-item.selected .example-desc {
+  color: var(--bg-primary);
+  opacity: 0.9;
+}
+
 .example-name {
   font-family: var(--font-serif);
   font-size: 1rem;
@@ -354,6 +368,22 @@
 .view-btn:hover {
   background: var(--accent-tertiary);
   color: var(--bg-primary);
+}
+
+.view-btn.active-rotate {
+  background: var(--accent-primary);
+  color: var(--bg-primary);
+  border-color: var(--accent-primary);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(56, 189, 248, 0);
+  }
 }
 
 .view-icon {

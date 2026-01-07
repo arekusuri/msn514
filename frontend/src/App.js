@@ -592,6 +592,12 @@ function App() {
   const [error, setError] = useState(null);
   const [examples, setExamples] = useState([]);
   const [showExamples, setShowExamples] = useState(false);
+  const [selectedExample, setSelectedExample] = useState(null);
+  const [isRotating, setIsRotating] = useState(false);
+  const [rotationAngle, setRotationAngle] = useState(0);
+  const [isRotatingPlot, setIsRotatingPlot] = useState(false);
+  const [plotRotationAngle, setPlotRotationAngle] = useState(0);
+  const [userCameraOffset, setUserCameraOffset] = useState({ z: 0 });
 
   // Fetch examples on mount
   useEffect(() => {
@@ -600,6 +606,102 @@ function App() {
       .then(data => setExamples(data))
       .catch(err => console.error('Failed to load examples:', err));
   }, []);
+
+  // Handle camera rotation animation
+  useEffect(() => {
+    if (!isRotating || !plotConfig || displayMode !== '3d') return;
+
+    const interval = setInterval(() => {
+      setRotationAngle(prev => (prev + 2) % 360);
+    }, 50);
+
+    return () => clearInterval(interval);
+  }, [isRotating, plotConfig, displayMode]);
+
+  // Handle plot rotation animation
+  useEffect(() => {
+    if (!isRotatingPlot || !plotConfig || displayMode !== '3d') return;
+
+    const interval = setInterval(() => {
+      setPlotRotationAngle(prev => (prev + 2) % 360);
+    }, 50);
+
+    return () => clearInterval(interval);
+  }, [isRotatingPlot, plotConfig, displayMode]);
+
+  // Update camera position when rotation angle changes
+  useEffect(() => {
+    if (!plotConfig || displayMode !== '3d' || !isRotating) return;
+
+    const radius = 2.5;
+    const angleRad = (rotationAngle * Math.PI) / 180;
+
+    // Calculate the automatic rotation on the xy-plane, plus user's z offset
+    const autoRotatedEye = {
+      x: radius * Math.cos(angleRad),
+      y: radius * Math.sin(angleRad),
+      z: 1.3 + userCameraOffset.z  // Base z + user's manual adjustment
+    };
+
+    setPlotConfig(prev => ({
+      ...prev,
+      layout: {
+        ...prev.layout,
+        scene: {
+          ...prev.layout.scene,
+          camera: {
+            ...(prev.layout.scene?.camera || {}),
+            eye: autoRotatedEye
+          }
+        }
+      }
+    }));
+  }, [rotationAngle, displayMode, isRotating, userCameraOffset]);
+
+  // Apply rotation transformation to plot data
+  useEffect(() => {
+    if (!plotConfig || displayMode !== '3d' || !isRotatingPlot) return;
+    if (!plotConfig.data) return;
+
+    const angleRad = (plotRotationAngle * Math.PI) / 180;
+    const cosTheta = Math.cos(angleRad);
+    const sinTheta = Math.sin(angleRad);
+
+    setPlotConfig(prev => {
+      // Store original data if not already stored
+      if (!prev.originalData) {
+        prev.originalData = prev.data.map(trace => ({
+          x: [...(trace.x || [])],
+          y: [...(trace.y || [])],
+          z: [...(trace.z || [])]
+        }));
+      }
+
+      // Apply rotation matrix to each trace
+      const rotatedData = prev.originalData.map((original, idx) => {
+        const rotatedX = original.x.map((x, i) => {
+          const y = original.y[i];
+          return x * cosTheta - y * sinTheta;
+        });
+        const rotatedY = original.x.map((x, i) => {
+          const y = original.y[i];
+          return x * sinTheta + y * cosTheta;
+        });
+
+        return {
+          ...prev.data[idx],
+          x: rotatedX,
+          y: rotatedY,
+          z: original.z  // t-axis unchanged
+        };
+      });
+
+      return {
+        ...prev,
+        data: rotatedData
+      };
+    });
+  }, [plotRotationAngle, displayMode, isRotatingPlot]);
 
   const fetchPlot = useCallback(async (overrides = {}) => {
     const mode = overrides.displayMode ?? displayMode;
@@ -669,6 +771,8 @@ function App() {
         }
         
         const config = build3DPlotData(result.data);
+        // Clear any rotation state when new data is loaded
+        config.originalData = null;
         setPlotConfig(config);
       }
     } catch (err) {
@@ -686,8 +790,28 @@ function App() {
   // Handle display mode change
   const handleDisplayModeChange = (mode) => {
     setDisplayMode(mode);
+    setIsRotating(false);
+    setIsRotatingPlot(false);
+    setRotationAngle(0);
+    setPlotRotationAngle(0);
+    setUserCameraOffset({ z: 0 });
     fetchPlot({ displayMode: mode });
   };
+
+  // Handle user manual camera adjustment during rotation
+  const handleRelayout = useCallback((event) => {
+    if (displayMode !== '3d') return;
+
+    // Capture user's manual camera changes during automatic rotation
+    if (event['scene.camera']) {
+      const newCamera = event['scene.camera'];
+      if (newCamera.eye && isRotating) {
+        // User adjusted the camera manually - store z offset
+        // (x, y controlled by automatic rotation)
+        setUserCameraOffset({ z: newCamera.eye.z - 1.3 });
+      }
+    }
+  }, [displayMode, isRotating]);
 
   // Handle click on 2D plot to add trajectory
   const handlePlotClick = async (event) => {
@@ -745,6 +869,7 @@ function App() {
   const loadExample = (example) => {
     setDx(example.dx);
     setDy(example.dy);
+    setSelectedExample(example);
     setShowExamples(false);
     fetchPlot({ dx: example.dx, dy: example.dy });
   };
@@ -796,22 +921,22 @@ function App() {
 
               {/* Examples dropdown */}
               <div className="examples-container">
-                <button 
+                <button
                   type="button"
                   className="examples-toggle"
                   onClick={() => setShowExamples(!showExamples)}
                 >
-                  <span>Load Example</span>
+                  <span>{selectedExample ? selectedExample.name : 'Load Example'}</span>
                   <span className={`chevron ${showExamples ? 'open' : ''}`}>▾</span>
                 </button>
-                
+
                 {showExamples && (
                   <div className="examples-dropdown">
                     {examples.map((ex, i) => (
                       <button
                         key={i}
                         type="button"
-                        className="example-item"
+                        className={`example-item ${selectedExample?.name === ex.name ? 'selected' : ''}`}
                         onClick={() => loadExample(ex)}
                       >
                         <span className="example-name">{ex.name}</span>
@@ -916,6 +1041,22 @@ function App() {
                   >
                     <span className="view-icon">⊟</span>
                     Y-plane view
+                  </button>
+                  <button
+                    type="button"
+                    className={`view-btn ${isRotating ? 'active-rotate' : ''}`}
+                    onClick={() => setIsRotating(!isRotating)}
+                  >
+                    <span className="view-icon">{isRotating ? '⏸' : '↻'}</span>
+                    {isRotating ? 'Stop Camera' : 'Rotate Camera'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`view-btn ${isRotatingPlot ? 'active-rotate' : ''}`}
+                    onClick={() => setIsRotatingPlot(!isRotatingPlot)}
+                  >
+                    <span className="view-icon">{isRotatingPlot ? '⏸' : '⟳'}</span>
+                    {isRotatingPlot ? 'Stop Plot' : 'Rotate Plot'}
                   </button>
                 </>
               )}
@@ -1032,7 +1173,8 @@ function App() {
                   font: {
                     ...plotConfig.layout.font,
                     family: "'Crimson Pro', Georgia, serif"
-                  }
+                  },
+                  dragmode: displayMode === '3d' ? 'orbit' : 'zoom'
                 }}
                 config={{
                   responsive: true,
@@ -1048,6 +1190,7 @@ function App() {
                 style={{ width: '100%', height: '100%' }}
                 useResizeHandler={true}
                 onClick={handlePlotClick}
+                onRelayout={handleRelayout}
               />
             </div>
           )}
