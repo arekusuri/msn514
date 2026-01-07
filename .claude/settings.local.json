@@ -13,7 +13,11 @@
       "Bash(chmod:*)",
       "Bash(./ode y:*)",
       "Bash(./ode x y --3d)",
-      "Bash(./ode -y 1/2x)"
+      "Bash(./ode -y 1/2x)",
+      "Bash(./run_dev.sh:*)",
+      "Bash(open http://localhost:3000)",
+      "Bash(lsof:*)",
+      "Bash(xargs kill:*)"
     ]
   }
 }
