@@ -454,6 +454,91 @@ function build3DPlotData(data) {
     };
   }
   
+  // Calculate ranges first
+  let allX = [], allY = [], allT = [];
+  trajectories.forEach(traj => {
+    allX = allX.concat(traj.x);
+    allY = allY.concat(traj.y);
+    allT = allT.concat(traj.t);
+  });
+
+  const xRange = [Math.min(...allX) - 0.5, Math.max(...allX) + 0.5];
+  const yRange = [Math.min(...allY) - 0.5, Math.max(...allY) + 0.5];
+  const tRange = [Math.min(...allT), Math.max(...allT)];
+
+  // Add semi-transparent boundary planes with unique colors
+  // x = xRange[0] plane (left wall) - light red
+  traces.push({
+    type: 'surface',
+    x: [[xRange[0], xRange[0]], [xRange[0], xRange[0]]],
+    y: [[yRange[0], yRange[1]], [yRange[0], yRange[1]]],
+    z: [[tRange[0], tRange[0]], [tRange[1], tRange[1]]],
+    colorscale: [[0, 'rgba(255, 180, 180, 0.15)'], [1, 'rgba(255, 180, 180, 0.15)']],
+    showscale: false,
+    hoverinfo: 'skip',
+    showlegend: false
+  });
+
+  // x = xRange[1] plane (right wall) - light blue
+  traces.push({
+    type: 'surface',
+    x: [[xRange[1], xRange[1]], [xRange[1], xRange[1]]],
+    y: [[yRange[0], yRange[1]], [yRange[0], yRange[1]]],
+    z: [[tRange[0], tRange[0]], [tRange[1], tRange[1]]],
+    colorscale: [[0, 'rgba(180, 200, 255, 0.15)'], [1, 'rgba(180, 200, 255, 0.15)']],
+    showscale: false,
+    hoverinfo: 'skip',
+    showlegend: false
+  });
+
+  // y = yRange[0] plane (front wall) - light green
+  traces.push({
+    type: 'surface',
+    x: [[xRange[0], xRange[1]], [xRange[0], xRange[1]]],
+    y: [[yRange[0], yRange[0]], [yRange[0], yRange[0]]],
+    z: [[tRange[0], tRange[0]], [tRange[1], tRange[1]]],
+    colorscale: [[0, 'rgba(180, 255, 180, 0.15)'], [1, 'rgba(180, 255, 180, 0.15)']],
+    showscale: false,
+    hoverinfo: 'skip',
+    showlegend: false
+  });
+
+  // y = yRange[1] plane (back wall) - light yellow
+  traces.push({
+    type: 'surface',
+    x: [[xRange[0], xRange[1]], [xRange[0], xRange[1]]],
+    y: [[yRange[1], yRange[1]], [yRange[1], yRange[1]]],
+    z: [[tRange[0], tRange[0]], [tRange[1], tRange[1]]],
+    colorscale: [[0, 'rgba(255, 255, 180, 0.15)'], [1, 'rgba(255, 255, 180, 0.15)']],
+    showscale: false,
+    hoverinfo: 'skip',
+    showlegend: false
+  });
+
+  // t = tRange[0] plane (bottom) - light purple
+  traces.push({
+    type: 'surface',
+    x: [[xRange[0], xRange[1]], [xRange[0], xRange[1]]],
+    y: [[yRange[0], yRange[0]], [yRange[1], yRange[1]]],
+    z: [[tRange[0], tRange[0]], [tRange[0], tRange[0]]],
+    colorscale: [[0, 'rgba(220, 180, 255, 0.15)'], [1, 'rgba(220, 180, 255, 0.15)']],
+    showscale: false,
+    hoverinfo: 'skip',
+    showlegend: false
+  });
+
+  // t = tRange[1] plane (top) - light orange
+  traces.push({
+    type: 'surface',
+    x: [[xRange[0], xRange[1]], [xRange[0], xRange[1]]],
+    y: [[yRange[0], yRange[0]], [yRange[1], yRange[1]]],
+    z: [[tRange[1], tRange[1]], [tRange[1], tRange[1]]],
+    colorscale: [[0, 'rgba(255, 220, 180, 0.15)'], [1, 'rgba(255, 220, 180, 0.15)']],
+    showscale: false,
+    hoverinfo: 'skip',
+    showlegend: false
+  });
+
   trajectories.forEach((traj, i) => {
     traces.push({
       type: 'scatter3d',
@@ -474,19 +559,7 @@ function build3DPlotData(data) {
       showlegend: true
     });
   });
-  
-  // Calculate ranges
-  let allX = [], allY = [], allT = [];
-  trajectories.forEach(traj => {
-    allX = allX.concat(traj.x);
-    allY = allY.concat(traj.y);
-    allT = allT.concat(traj.t);
-  });
-  
-  const xRange = [Math.min(...allX) - 0.5, Math.max(...allX) + 0.5];
-  const yRange = [Math.min(...allY) - 0.5, Math.max(...allY) + 0.5];
-  const tRange = [Math.min(...allT), Math.max(...allT)];
-  
+
   // Add invisible anchor trace
   traces.push({
     type: 'scatter3d',
@@ -624,11 +697,28 @@ function App() {
   useEffect(() => {
     if (!isRotatingPlot || !plotConfig || displayMode !== '3d') return;
 
-    const interval = setInterval(() => {
-      setPlotRotationAngle(prev => (prev + 2) % 360);
-    }, 50);
+    let animationId;
+    let lastTime = Date.now();
 
-    return () => clearInterval(interval);
+    const animate = () => {
+      const currentTime = Date.now();
+      const deltaTime = currentTime - lastTime;
+
+      if (deltaTime >= 50) {  // Update every 50ms
+        setPlotRotationAngle(prev => (prev + 2) % 360);
+        lastTime = currentTime;
+      }
+
+      animationId = requestAnimationFrame(animate);
+    };
+
+    animationId = requestAnimationFrame(animate);
+
+    return () => {
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+      }
+    };
   }, [isRotatingPlot, plotConfig, displayMode]);
 
   // Update camera position when rotation angle changes
@@ -674,9 +764,54 @@ function App() {
   }, [rotationAngle, displayMode, isRotating, isUserDragging, userCamera, angleOffset]);
 
   // Apply rotation transformation to plot data
+  const plotDataRef = useRef(null);
+
   useEffect(() => {
     if (!plotConfig || displayMode !== '3d' || !isRotatingPlot || isUserDragging) return;
     if (!plotConfig.data) return;
+
+    // Skip if data hasn't changed
+    if (plotDataRef.current === plotConfig.data && plotConfig.originalData) {
+      const angleRad = (plotRotationAngle * Math.PI) / 180;
+      const cosTheta = Math.cos(angleRad);
+      const sinTheta = Math.sin(angleRad);
+
+      setPlotConfig(prev => {
+        const rotatedData = prev.originalData.map((original, idx) => {
+          const isSurface = Array.isArray(original.x[0]);
+
+          // Keep surface traces unchanged - return the existing trace object
+          if (isSurface) {
+            return prev.data[idx];
+          }
+
+          // Only rotate trajectory traces
+          const rotatedX = original.x.map((x, i) => {
+            const y = original.y[i];
+            return x * cosTheta - y * sinTheta;
+          });
+          const rotatedY = original.x.map((x, i) => {
+            const y = original.y[i];
+            return x * sinTheta + y * cosTheta;
+          });
+
+          return {
+            ...prev.data[idx],
+            x: rotatedX,
+            y: rotatedY,
+            z: original.z
+          };
+        });
+
+        return {
+          ...prev,
+          data: rotatedData
+        };
+      });
+      return;
+    }
+
+    plotDataRef.current = plotConfig.data;
 
     const angleRad = (plotRotationAngle * Math.PI) / 180;
     const cosTheta = Math.cos(angleRad);
@@ -685,15 +820,37 @@ function App() {
     setPlotConfig(prev => {
       // Store original data if not already stored
       if (!prev.originalData) {
-        prev.originalData = prev.data.map(trace => ({
-          x: [...(trace.x || [])],
-          y: [...(trace.y || [])],
-          z: [...(trace.z || [])]
-        }));
+        prev.originalData = prev.data.map(trace => {
+          // Deep copy for both 1D and 2D arrays
+          const copyArray = (arr) => {
+            if (!arr) return [];
+            if (Array.isArray(arr[0])) {
+              // 2D array (surface)
+              return arr.map(row => [...row]);
+            }
+            // 1D array (scatter)
+            return [...arr];
+          };
+
+          return {
+            x: copyArray(trace.x),
+            y: copyArray(trace.y),
+            z: copyArray(trace.z)
+          };
+        });
       }
 
       // Apply rotation matrix to each trace
       const rotatedData = prev.originalData.map((original, idx) => {
+        // Check if this is a surface (2D arrays) or scatter (1D arrays)
+        const isSurface = Array.isArray(original.x[0]);
+
+        // Keep boundary planes fixed - return existing trace object unchanged
+        if (isSurface) {
+          return prev.data[idx];
+        }
+
+        // Rotate 1D arrays for scatter traces (trajectories)
         const rotatedX = original.x.map((x, i) => {
           const y = original.y[i];
           return x * cosTheta - y * sinTheta;
